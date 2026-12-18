@@ -48,3 +48,35 @@ if ('IntersectionObserver' in window) {
   }, { rootMargin: '-15% 0px -65% 0px', threshold: 0 });
   document.querySelectorAll('main > section').forEach((section) => observer.observe(section));
 }
+
+// Animate once on entry; content stays readable without JS or animation support.
+(() => {
+  if (!('IntersectionObserver' in window) || !Element.prototype.animate) return;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const running = new Map();
+  const reveal = new IntersectionObserver((entries) => {
+    entries.forEach(({ target, isIntersecting }) => {
+      if (!isIntersecting) return;
+      reveal.unobserve(target);
+      if (motion.matches || target.contains(document.activeElement)) return;
+      const animation = target.animate([
+        { opacity: 0, transform: 'translateY(20px)' },
+        { opacity: 1, transform: 'translateY(0)' }
+      ], { duration: 600, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      running.set(target, animation);
+      animation.onfinish = animation.oncancel = () => running.delete(target);
+    });
+  }, { threshold: 0, rootMargin: '0px 0px -40px 0px' });
+  document.querySelectorAll('.project, .job, .skill-row, .about-copy, .contact-top, .section-heading:not(.sticky-heading)').forEach((element) => {
+    // Leave already-visible content and restored scroll positions undisturbed.
+    if (element.getBoundingClientRect().top >= innerHeight) reveal.observe(element);
+  });
+  document.addEventListener('focusin', (event) => {
+    running.forEach((animation, element) => {
+      if (element.contains(event.target)) animation.cancel();
+    });
+  });
+  const cancelAll = () => running.forEach(animation => animation.cancel());
+  motion.addEventListener('change', () => { if (motion.matches) cancelAll(); });
+  window.addEventListener('beforeprint', cancelAll);
+})();
